@@ -1,9 +1,10 @@
+import asyncio
 import json
 
 import pytest
 
 from studio.package import captions_from_timeline
-from studio.story import validate_metadata, validate_script
+from studio.story import validate_metadata, validate_script, write_script
 from studio.voices import VOICE_NAMES, profiles
 
 
@@ -30,8 +31,46 @@ def test_metadata_json_validation_requires_long_description_and_keyword_lists():
     with pytest.raises(ValueError):
         validate_metadata({"title": "Story", "description": "short", "keywords": [], "tags": [], "hashtags": []})
     result = validate_metadata({"title": "Story", "description": "x" * 1200,
-        "keywords": ["Hindi"], "tags": ["story"], "hashtags": ["#Katha"]})
+        "keywords": ["Hindi", "Samudra Manthan", "Halahal poison"],
+        "tags": [f"story-{index}" for index in range(10)],
+        "hashtags": ["#Katha", "#Hindi", "#Bhakti"]})
     assert result["title"] == "Story"
+
+
+def test_write_script_passes_primary_keyword_and_retries_with_validation_errors():
+    story = {"deity": "Shiv", "title_hi": "नीलकंठ", "title_en": "Neelkanth",
+        "keyword": "Neelkanth Mahadev Katha", "source": "Shiva Purana",
+        "brief": "Shiva protects creation from poison."}
+    primary = story["keyword"]
+    valid_script = _valid_script()
+    for scene in valid_script["scenes"]:
+        scene["text"] = "वाचक अपने कठिन समय में सत्य और धैर्य से सबको आशा और साहस का मार्ग दिखाकर जीवन में धर्म निभाने की प्रेरणा देता है।"
+    description = (primary + "\n" +
+        ("Samudra Manthan reveals Halahal poison, and Shiv devotion inspires courage. " * 30))
+    metadata = {"title": "शिव ने विष क्यों पिया? | Neelkanth Mahadev Katha",
+        "description": description,
+        "keywords": ["Samudra Manthan", "Halahal poison", "Shiv devotion"],
+        "tags": [f"Neelkanth story {index}" for index in range(10)],
+        "hashtags": ["#Neelkanth", "#ShivKatha", "#EpicBharatSaga"]}
+    bad_metadata = {**metadata, "title": "नीलकंठ महादेव की अद्भुत कथा"}
+    responses = [{"title_hi": "अधूरी पटकथा"}, valid_script, valid_script, bad_metadata, metadata]
+    prompts = []
+
+    async def fake_ai(_system, prompt):
+        prompts.append(prompt)
+        return json.dumps(responses[len(prompts) - 1], ensure_ascii=False)
+
+    screenplay, result = asyncio.run(write_script({
+        "minutes": 2, "story": story, "primary_keyword": primary}, fake_ai))
+    assert len(screenplay["scenes"]) == 16
+    assert result["title"] == metadata["title"]
+    assert primary in prompts[3]
+    assert "curiosity-driven Hindi title" in prompts[3]
+    assert "first line containing the primary keyword" in prompts[3]
+    assert "naturally use at least three secondary keywords" in prompts[3]
+    assert "Validation error:" in prompts[1]
+    assert "Validation error:" in prompts[4]
+    assert "40–100 characters with the primary keyword within the first 70" in prompts[4]
 
 
 def test_character_voice_profile_is_stable_and_uses_only_four_hindi_voices():

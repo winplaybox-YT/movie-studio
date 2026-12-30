@@ -61,14 +61,30 @@ def validate_script(value: dict[str, Any], minutes: int | None = None) -> dict[s
     return {"title_hi": title.strip(), "cast": cast, "scenes": clean_scenes}
 
 
-def validate_metadata(value: dict[str, Any]) -> dict[str, Any]:
-    if not isinstance(value.get("title"), str) or not value["title"].strip():
+def validate_metadata(value: dict[str, Any], primary_keyword: str | None = None) -> dict[str, Any]:
+    title = value.get("title")
+    if not isinstance(title, str) or not title.strip():
         raise ValueError("metadata title is required")
     if not isinstance(value.get("description"), str) or len(value["description"]) < 1200:
         raise ValueError("metadata description must be at least 1200 characters")
     for key in ("keywords", "tags", "hashtags"):
         if not isinstance(value.get(key), list) or any(not isinstance(item, str) for item in value[key]):
             raise ValueError(f"metadata {key} must be a string list")
+    if len(value["keywords"]) < 3:
+        raise ValueError("metadata needs at least three secondary keywords")
+    if not 10 <= len(value["tags"]) <= 20:
+        raise ValueError("metadata needs 10–20 tags")
+    if not 3 <= len(value["hashtags"]) <= 5:
+        raise ValueError("metadata needs 3–5 hashtags")
+    if primary_keyword:
+        title_position = title.casefold().find(primary_keyword.casefold())
+        if not 40 <= len(title) <= 100 or not 0 <= title_position < 70:
+            raise ValueError("metadata title must be 40–100 characters with the primary keyword within the first 70")
+        first_line = value["description"].splitlines()[0]
+        if primary_keyword.casefold() not in first_line.casefold():
+            raise ValueError("metadata description's first line must include the primary keyword")
+        if sum(word.casefold() in value["description"].casefold() for word in value["keywords"]) < 3:
+            raise ValueError("metadata description must naturally include at least three secondary keywords")
     return value
 
 
@@ -84,6 +100,12 @@ def _context(request: dict[str, Any]) -> str:
 async def write_script(request: dict[str, Any], ai: AI) -> tuple[dict[str, Any], dict[str, Any]]:
     minutes = int(request.get("minutes", 3))
     target_words = minutes * 150
+    story = request.get("story")
+    primary_keyword = request.get("primary_keyword")
+    if not isinstance(primary_keyword, str) or not primary_keyword.strip():
+        primary_keyword = (story.get("keyword") or
+            f"{story.get('deity', '')} {story.get('title_hi', '')} Katha".strip()
+            if isinstance(story, dict) else f"हिंदू पौराणिक कथा {request.get('topic', '')}".strip())
     instruction = f"""{_context(request)}
 Create a complete narrator-led Hindi screenplay for a {minutes}-minute film (about {target_words} spoken words).
 Requirements: hook within first 10 seconds; explain context for a new viewer; include real character dialogue;
@@ -98,9 +120,10 @@ Use 16–24 scenes. Keep character descriptions and speaker IDs stable. Cast age
         try:
             plan = validate_script(parse_json(content), minutes)
             break
-        except (ValueError, json.JSONDecodeError):
+        except (ValueError, json.JSONDecodeError) as exc:
             if attempt == 3:
                 raise
+            instruction += f"\nValidation error: {exc}"
     assert plan is not None
     editor_prompt = f"""Edit this screenplay for factual fidelity to the supplied source/brief, clear flow, no repetition,
 respectful treatment, and family-friendly Hindi. Keep the 16–24 scene structure, actual dialogue and all required keys.
@@ -113,13 +136,18 @@ SOURCE AND BRIEF:\n{_context(request)}\nSCREENPLAY:\n{json.dumps(plan, ensure_as
         try:
             edited = validate_script(parse_json(content), minutes)
             break
-        except (ValueError, json.JSONDecodeError):
+        except (ValueError, json.JSONDecodeError) as exc:
             if attempt == 2:
                 raise
+            editor_prompt += f"\nValidation error: {exc}"
     assert edited is not None
     metadata_prompt = f"""Write compelling YouTube metadata in Hindi plus natural Hinglish for this film.
-Description must exceed 1200 characters, explain story and lesson, include source context, and be suitable for families.
-Return JSON only: {{"title":"...", "description":"...", "keywords":["..."], "tags":["..."], "hashtags":["#..."]}}.
+Primary keyword (use this exact phrase): {primary_keyword}
+Write a curiosity-driven Hindi title that preserves a compelling hook and includes the primary keyword.
+The title must be 40–100 characters, with the primary keyword starting within the first 70 characters.
+The description must exceed 1200 characters, start with a first line containing the primary keyword,
+explain the story and lesson, include source context, and naturally use at least three secondary keywords.
+Return JSON only: {{"title":"...", "description":"...", "keywords":["at least three secondary keywords used in the description"], "tags":["..."], "hashtags":["#..."]}}.
 Use 10–20 accurate tags, 3–5 hashtags, and no misleading claims.
 SOURCE:\n{_context(request)}\nSCREENPLAY TITLE: {edited['title_hi']}\nSCREENPLAY:\n{json.dumps(edited['scenes'], ensure_ascii=False)}"""
     metadata = None
@@ -127,10 +155,11 @@ SOURCE:\n{_context(request)}\nSCREENPLAY TITLE: {edited['title_hi']}\nSCREENPLAY
         content = await ai(SYSTEM, metadata_prompt if attempt == 0 else
             metadata_prompt + f"\nFix validation errors and return the complete metadata JSON. Attempt {attempt + 1}.")
         try:
-            metadata = validate_metadata(parse_json(content))
+            metadata = validate_metadata(parse_json(content), primary_keyword)
             break
-        except (ValueError, json.JSONDecodeError):
+        except (ValueError, json.JSONDecodeError) as exc:
             if attempt == 3:
                 raise
+            metadata_prompt += f"\nValidation error: {exc}"
     assert metadata is not None
     return edited, metadata
