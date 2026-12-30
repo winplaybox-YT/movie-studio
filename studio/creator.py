@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
@@ -26,7 +27,10 @@ class CreatorClient:
         request_token = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
         if not endpoint or not request_token:
             raise RuntimeError("GitHub Actions OIDC environment is unavailable")
-        response = await self.http.get(endpoint, params={"audience": AUDIENCE},
+        parts = urlsplit(endpoint)
+        query = urlencode([*parse_qsl(parts.query, keep_blank_values=True), ("audience", AUDIENCE)])
+        endpoint = urlunsplit((parts.scheme, parts.netloc, parts.path, query, parts.fragment))
+        response = await self.http.get(endpoint,
             headers={"Authorization": f"Bearer {request_token}", "Accept": "application/json"})
         response.raise_for_status()
         value = response.json().get("value")

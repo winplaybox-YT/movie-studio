@@ -1,8 +1,32 @@
 import asyncio
+from urllib.parse import parse_qs
 
 import httpx
 
 from studio.creator import CreatorClient
+
+
+def test_authenticate_appends_audience_without_dropping_oidc_query(monkeypatch):
+    monkeypatch.setenv("ACTIONS_ID_TOKEN_REQUEST_URL", "https://token.test/oidc?existing=keep&scope=runner")
+    monkeypatch.setenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "request-token")
+    received = []
+
+    def handle(request):
+        received.append(request)
+        return httpx.Response(200, json={"value": "oidc-token"})
+
+    async def run():
+        client = CreatorClient("https://creator.test")
+        await client.close()
+        client.http = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+        try:
+            assert await client.authenticate() == "oidc-token"
+        finally:
+            await client.close()
+
+    asyncio.run(run())
+    assert parse_qs(received[0].url.query.decode()) == {
+        "existing": ["keep"], "scope": ["runner"], "audience": ["creator-api"]}
 
 
 def test_chunk_upload_merges_auth_and_content_type_headers(tmp_path):
