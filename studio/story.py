@@ -52,7 +52,8 @@ def validate_script(value: dict[str, Any], minutes: int | None = None) -> dict[s
         visual_words = len(scene["visual"].split())
         if not 15 <= visual_words <= 35 or DEVANAGARI.search(scene["visual"]):
             raise ValueError("visual must be a 15–35 word English prompt")
-        clean_scenes.append({key: scene[key].strip() for key in ("speaker", "text", "visual", "fx")})
+        clean_scenes.append({"speaker": scene["speaker"].strip(),
+            "text": " ".join(scene["text"].split()), "visual": scene["visual"].strip(), "fx": scene["fx"].strip()})
     if minutes is not None:
         spoken_words = sum(len(scene["text"].split()) for scene in clean_scenes)
         target_words = minutes * 150

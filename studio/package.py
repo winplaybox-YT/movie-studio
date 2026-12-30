@@ -32,7 +32,7 @@ def captions_from_timeline(work: Path) -> Path:
     entries = []
     for scene in plan["scenes"]:
         for start, end, text in scene.get("timing", []):
-            entries.append((float(start), float(end), str(text)))
+            entries.append((float(start), float(end), " ".join(str(text).split())))
     contents = "\n\n".join(f"{index}\n{_timestamp(start)} --> {_timestamp(end)}\n{text}"
         for index, (start, end, text) in enumerate(entries, 1)) + "\n"
     output = work / "captions.srt"

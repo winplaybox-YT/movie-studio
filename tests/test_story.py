@@ -85,8 +85,15 @@ def test_character_voice_profile_is_stable_and_uses_only_four_hindi_voices():
 
 def test_srt_is_built_from_timeline(tmp_path):
     (tmp_path / "timeline.json").write_text(json.dumps({"scenes": [
-        {"timing": [[0.25, 1.75, "नमस्कार संसार।"], [2, 3.25, "कथा आरंभ।"]]}]}), encoding="utf-8")
+        {"timing": [[0.25, 1.75, "नमस्कार\n  संसार।"], [2, 3.25, "कथा आरंभ।"]]}]}), encoding="utf-8")
     path = captions_from_timeline(tmp_path)
     assert path.read_text(encoding="utf-8") == (
         "1\n00:00:00,250 --> 00:00:01,750\nनमस्कार संसार।\n\n"
         "2\n00:00:02,000 --> 00:00:03,250\nकथा आरंभ।\n")
+
+
+def test_multiline_screenplay_text_is_normalized_before_rendering():
+    screenplay = _valid_script()
+    screenplay["scenes"][0]["text"] = "उसने सत्य और धैर्य के साथ\nकठिन चुनौती का सामना किया।"
+    result = validate_script(screenplay)
+    assert result["scenes"][0]["text"] == "उसने सत्य और धैर्य के साथ कठिन चुनौती का सामना किया।"

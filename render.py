@@ -16,6 +16,7 @@ Y, X = np.mgrid[0:1:91j, 0:1:161j].astype(np.float32)
 
 
 def lettering(text, font_path, title=False):
+    text = " ".join(str(text).split())
     canvas = Image.new("RGBA", (WIDTH, 230))
     draw = ImageDraw.Draw(canvas)
     for size in range(110 if title else 44, 15, -2):
