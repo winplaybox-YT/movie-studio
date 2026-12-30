@@ -63,11 +63,3 @@ jobs:
       - name: Claim queued request
         if: github.event_name == 'schedule'
         run: python -m studio creator claim
-      - name: Preserve render files for debugging
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: movie-render-${{ github.run_id }}
-          path: work/
-          if-no-files-found: ignore
-          retention-days: 3
