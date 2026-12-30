@@ -81,6 +81,7 @@ def test_chunk_upload_merges_auth_and_content_type_headers(tmp_path):
         await client.close()
         client.http = httpx.AsyncClient(transport=httpx.MockTransport(handle))
         client.token = "runner-token"
+        client.token_minted_at = creator_module.monotonic()
         video = tmp_path / "movie.mp4"
         video.write_bytes(b"movie")
         try:
