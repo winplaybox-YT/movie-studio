@@ -1,0 +1,13 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.7.1+cpu
+diffusers==0.34.0
+transformers==4.51.3
+accelerate==1.6.0
+kokoro-onnx==0.4.9
+opencv-python-headless==4.11.0.86
+numpy==2.2.5
+scipy==1.15.2
+pillow==11.2.1
+httpx==0.28.1
+pytest==8.3.5
+ruff==0.11.10
