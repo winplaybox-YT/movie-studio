@@ -25,10 +25,10 @@ jobs:
     timeout-minutes: 300
     env:
       CREATOR_API_URL: https://creator-api.winplaybox.in
-      MODEL_DIR: ${{ runner.temp }}/cinema
-      KOKORO_MODEL: ${{ runner.temp }}/cinema/kokoro.onnx
-      KOKORO_VOICES: ${{ runner.temp }}/cinema/voices.bin
-      HF_HOME: ${{ runner.temp }}/huggingface
+      MODEL_DIR: /home/runner/cinema
+      KOKORO_MODEL: /home/runner/cinema/kokoro.onnx
+      KOKORO_VOICES: /home/runner/cinema/voices.bin
+      HF_HOME: /home/runner/huggingface
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -40,8 +40,8 @@ jobs:
       - uses: actions/cache@6849a6489940f00c2f30c0fb92c6274307ccb58a
         with:
           path: |
-            ${{ runner.temp }}/cinema
-            ${{ runner.temp }}/huggingface
+            /home/runner/cinema
+            /home/runner/huggingface
           key: movie-models-v1-${{ runner.os }}-kokoro-lcm-dreamshaper
       - name: Install CPU tools and Devanagari fonts
         run: |
