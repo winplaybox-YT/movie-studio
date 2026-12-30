@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from time import monotonic
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -18,6 +19,7 @@ class CreatorClient:
         self.api_url = api_url.rstrip("/")
         self.http = httpx.AsyncClient(timeout=120)
         self.token: str | None = None
+        self.token_minted_at: float | None = None
 
     async def close(self) -> None:
         await self.http.aclose()
@@ -37,6 +39,7 @@ class CreatorClient:
         if not isinstance(value, str) or not value:
             raise RuntimeError("GitHub did not issue an OIDC token")
         self.token = value
+        self.token_minted_at = monotonic()
         return value
 
     def _headers(self) -> dict[str, str]:
@@ -45,10 +48,26 @@ class CreatorClient:
         return {"Authorization": f"Bearer {self.token}"}
 
     async def call(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
-        headers = {**self._headers(), **kwargs.pop("headers", {})}
-        response = await self.http.request(method, self.api_url + path, headers=headers, **kwargs)
-        response.raise_for_status()
-        return response
+        extra_headers = kwargs.pop("headers", {})
+        for attempt in range(2):
+            if (not self.token or self.token_minted_at is None
+                    or monotonic() - self.token_minted_at >= 240):
+                await self.authenticate()
+            headers = {**self._headers(), **extra_headers}
+            response = await self.http.request(method, self.api_url + path, headers=headers, **kwargs)
+            if response.status_code != 401 or attempt == 1:
+                response.raise_for_status()
+                return response
+            await self.authenticate()
+            files = kwargs.get("files")
+            if files:
+                values = files.values() if isinstance(files, dict) else files
+                for value in values:
+                    if isinstance(value, tuple) and len(value) > 1:
+                        value = value[1]
+                    if hasattr(value, "seek"):
+                        value.seek(0)
+        raise RuntimeError("Creator API call failed after reauthentication")
 
     async def claim(self) -> dict[str, Any] | None:
         response = await self.call("POST", "/v1/movies-runner/claim")
@@ -78,7 +97,7 @@ class CreatorClient:
         with path.open("rb") as source:
             while chunk := source.read(CHUNK_SIZE):
                 response = await self.call("PUT", f"/v1/movies-runner/requests/{request_id}/video",
-                    params={"offset": offset}, content=chunk, headers={**self._headers(), "Content-Type": "application/octet-stream"})
+                    params={"offset": offset}, content=chunk, headers={"Content-Type": "application/octet-stream"})
                 offset = int(response.json()["size"])
 
     async def result(self, request_id: str, video: Path, thumbnail: Path, captions: Path,
