@@ -17,14 +17,18 @@ def paint(work, models):
         model, use_safetensors=True, local_files_only=Path(model).exists())
     pipeline.set_progress_bar_config(disable=True)
     pipeline.enable_attention_slicing()
+    style = ("Devotional Indian painting, cinematic storybook, traditional iconography, "
+             "rich gouache, soft lighting, widescreen")
+    style_tokens = pipeline.tokenizer(style, add_special_tokens=False)["input_ids"]
+    scene_limit = max(1, 77 - len(style_tokens) - 3)
     for scene in plan["scenes"]:
         if not scene["lines"]:
             continue
-        prompt = ("Devotional Indian painting, cinematic mythological storybook illustration, rich detailed gouache, "
-                  "respectful traditional Indian iconography, authentic period textiles and jewelry, soft rim light; "
-                  "depict only deities named in the scene with their traditional forms, including Shiva's blue skin, "
-                  "crescent moon, Ganga in jata, trishul and rudraksha when Shiva is present; "
-                  + scene["prompt"] + ", dramatic atmosphere, sharp focus, widescreen")
+        visual_tokens = pipeline.tokenizer(scene["prompt"], add_special_tokens=False,
+            truncation=True, max_length=scene_limit)["input_ids"]
+        visual = pipeline.tokenizer.decode(visual_tokens, skip_special_tokens=True)
+        encoded = pipeline.tokenizer(f"{visual}, {style}", truncation=True, max_length=77)
+        prompt = pipeline.tokenizer.decode(encoded["input_ids"], skip_special_tokens=True)
         for attempt in range(3):
             seed = 3401 + attempt * 17 + scene["art"]
             result = pipeline(prompt, height=384, width=672, num_inference_steps=6,
