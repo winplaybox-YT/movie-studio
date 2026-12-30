@@ -22,4 +22,4 @@ jobs:
           sudo apt-get install -y ffmpeg fonts-noto-core
           python -m pip install -r requirements.txt
       - run: ruff check .
-      - run: pytest -q
+      - run: python -m pytest -q
